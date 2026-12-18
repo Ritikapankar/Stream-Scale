@@ -1,0 +1,31 @@
+package org.example.analyticsservice.config;
+
+import org.apache.kafka.clients.admin.Admin;
+import org.apache.kafka.clients.admin.AdminClientConfig;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+import java.util.Map;
+
+@Configuration
+public class KafkaAdminConfig {
+
+    @Bean(destroyMethod = "close")
+    public Admin kafkaAdminClient(
+            @Value("${spring.kafka.bootstrap-servers}")
+            String bootstrapServers) {
+
+        // Kafka cluster se administrative connection banata hai
+        return Admin.create(Map.of(
+                AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG,
+                bootstrapServers,
+
+                AdminClientConfig.REQUEST_TIMEOUT_MS_CONFIG,
+                3000,
+
+                AdminClientConfig.DEFAULT_API_TIMEOUT_MS_CONFIG,
+                5000
+        ));
+    }
+}

@@ -5,12 +5,13 @@ import lombok.RequiredArgsConstructor;
 
 import org.example.analyticsservice.dto.StreamStatistics;
 import org.example.analyticsservice.service.AnalyticsService;
-
+import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/analytics")
 @RequiredArgsConstructor
+@CrossOrigin(origins = "http://localhost:8081")
 public class AnalyticsController {
 
     private final AnalyticsService analyticsService;

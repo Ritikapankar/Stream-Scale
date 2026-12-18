@@ -1,0 +1,1082 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <title>StreamScale Kafka Monitor</title>
+
+    <style>
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background: #0f172a;
+            color: #e2e8f0;
+            padding: 24px;
+            margin: 0;
+        }
+
+        h1, h2 {
+            margin-top: 0;
+        }
+
+        .panel {
+            background: #1e293b;
+            padding: 20px;
+            border-radius: 12px;
+            margin-bottom: 20px;
+        }
+
+        .brokers, .metrics {
+            display: grid;
+            grid-template-columns:
+                repeat(auto-fit, minmax(150px, 1fr));
+            gap: 15px;
+        }
+
+        .broker, .metric {
+            padding: 20px;
+            border-radius: 10px;
+            background: #0f172a;
+            text-align: center;
+        }
+
+        .online {
+            color: #4ade80;
+        }
+
+        .offline {
+            color: #f87171;
+        }
+
+        .warning {
+            color: #fbbf24;
+        }
+
+        .table-container {
+            overflow-x: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        th, td {
+            padding: 14px;
+            text-align: center;
+            border-bottom: 1px solid #334155;
+        }
+
+        th {
+            color: #94a3b8;
+        }
+
+        button {
+            border: none;
+            padding: 12px 20px;
+            border-radius: 8px;
+            color: white;
+            cursor: pointer;
+            margin: 5px;
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .pause {
+            background: #b45309;
+        }
+
+        .resume {
+            background: #15803d;
+        }
+
+        select, input {
+            padding: 9px;
+            background: #0f172a;
+            color: white;
+            border: 1px solid #475569;
+            border-radius: 6px;
+        }
+
+        canvas {
+            width: 100%;
+            height: 200px;
+            background: #0f172a;
+            border-radius: 8px;
+        }
+
+        progress {
+            width: 100%;
+            height: 15px;
+        }
+
+        #connectionStatus {
+            color: #94a3b8;
+        }
+
+    </style>
+
+</head>
+
+<body>
+
+<h1>StreamScale — Kafka Cluster Monitor</h1>
+
+<p id="connectionStatus">
+    Connecting to Kafka...
+</p>
+
+<!-- ================= BROKER MONITORING ================= -->
+
+<section class="panel">
+
+    <h2>Kafka Brokers</h2>
+
+    <div id="brokers" class="brokers"></div>
+
+</section>
+
+<!-- ================= PARTITION MONITORING ================= -->
+
+<section class="panel">
+
+    <h2>Partition Information</h2>
+
+    <div class="table-container">
+
+        <table>
+
+            <thead>
+            <tr>
+                <th>Partition</th>
+                <th>Leader</th>
+                <th>Followers</th>
+                <th>ISR</th>
+                <th>Latest Offset</th>
+                <th>Committed Offset</th>
+                <th>Lag</th>
+            </tr>
+            </thead>
+
+            <tbody id="partitionTable"></tbody>
+
+        </table>
+
+    </div>
+
+</section>
+
+<!-- ================= CONSUMER CONTROL ================= -->
+
+<section class="panel">
+
+    <h2>Consumer Control</h2>
+
+    <p>
+        Status:
+        <strong id="consumerStatus">Loading...</strong>
+    </p>
+
+    <button id="pauseButton"
+            class="pause"
+            onclick="controlConsumer('pause')"
+            disabled>
+        Pause Consumer
+    </button>
+
+    <button id="resumeButton"
+            class="resume"
+            onclick="controlConsumer('resume')"
+            disabled>
+        Resume Consumer
+    </button>
+
+</section>
+
+<!-- ================= CONSUMER LAG GRAPH ================= -->
+
+<section class="panel">
+
+    <h2>Consumer Lag History</h2>
+
+    <h3>
+        Total Lag:
+        <span id="totalLag">--</span>
+    </h3>
+
+    <canvas id="lagChart"
+            width="900"
+            height="200">
+    </canvas>
+
+</section>
+
+<!-- ================= LOAD SIMULATOR ================= -->
+
+<section class="panel">
+
+    <h2>Kafka Load Simulator</h2>
+
+    <label>Total Events:</label>
+
+    <select id="eventCount">
+        <option value="1000">1,000 Events</option>
+        <option value="10000">10,000 Events</option>
+        <option value="100000">100,000 Events</option>
+    </select>
+
+    <br><br>
+
+    <label>Concurrent Requests:</label>
+
+    <select id="loadConcurrency">
+        <option value="5">5</option>
+        <option value="10">10</option>
+        <option value="20">20</option>
+    </select>
+
+    <br><br>
+
+    <label>Stream ID:</label>
+
+    <input id="loadStreamId" value="LIVE-01">
+
+    <br><br>
+
+    <button id="startLoadButton"
+            class="resume"
+            onclick="startLoadTest()">
+
+        Start Load Test
+
+    </button>
+
+    <button id="stopLoadButton"
+            class="pause"
+            onclick="stopLoadTest()"
+            disabled>
+
+        Stop Load Test
+
+    </button>
+
+    <h3 id="loadStatus">Ready</h3>
+
+    <progress id="loadProgress"
+              value="0"
+              max="100">
+    </progress>
+
+    <br><br>
+
+    <div class="metrics">
+
+        <div class="metric">
+            <p>Successful Requests</p>
+            <h2 id="loadSuccess">0</h2>
+        </div>
+
+        <div class="metric">
+            <p>Failed Requests</p>
+            <h2 id="loadFailed">0</h2>
+        </div>
+
+        <div class="metric">
+            <p>Events Per Second</p>
+            <h2 id="loadThroughput">0</h2>
+        </div>
+
+        <div class="metric">
+            <p>Average API Latency</p>
+            <h2 id="loadLatency">0 ms</h2>
+        </div>
+
+    </div>
+
+    <p>
+        Partition Distribution:
+        <strong id="loadPartitions">--</strong>
+    </p>
+
+    <p>
+        Last Error:
+        <span id="loadError">None</span>
+    </p>
+
+</section>
+
+<script>
+
+    // =====================================================
+    // KAFKA MONITORING CONFIGURATION
+    // =====================================================
+
+    const API = "http://localhost:8082/api/kafka";
+
+    const EVENT_API = "/api/streams/events";
+
+    const expectedBrokers = [1, 2, 3];
+
+    const lagHistory = [];
+
+    let monitoringBusy = false;
+    let consumerActionBusy = false;
+    let lastConsumerStatus = null;
+
+    let loadRunning = false;
+    let stopRequested = false;
+
+
+    // =====================================================
+    // COMMON API REQUEST METHOD
+    // =====================================================
+
+    async function request(path, method = "GET") {
+
+        const response = await fetch(API + path, {
+            method: method,
+            cache: "no-store",
+            signal: AbortSignal.timeout(10000)
+        });
+
+        if (!response.ok) {
+
+            throw new Error(
+                path + " HTTP " + response.status
+            );
+        }
+
+        return response.json();
+    }
+
+
+    // =====================================================
+    // LOAD KAFKA MONITORING DATA
+    // =====================================================
+
+    async function loadDashboard() {
+
+        if (monitoringBusy) return;
+
+        monitoringBusy = true;
+
+        try {
+
+            // One failed API should not block the entire dashboard
+
+            const results = await Promise.allSettled([
+
+                request("/cluster"),
+
+                request("/lag"),
+
+                request("/consumer/status")
+
+            ]);
+
+            const errors = [];
+
+            function getResult(result, endpoint) {
+
+                if (result.status === "fulfilled") {
+
+                    return result.value;
+                }
+
+                errors.push(
+                    endpoint + ": " + result.reason.message
+                );
+
+                console.error(result.reason);
+
+                return null;
+            }
+
+            const cluster = getResult(
+                results[0], "Cluster"
+            );
+
+            const lagData = getResult(
+                results[1], "Consumer Lag"
+            );
+
+            const status = getResult(
+                results[2], "Consumer Status"
+            );
+
+            lastConsumerStatus = status;
+
+            renderBrokers(
+                cluster?.brokers ?? null
+            );
+
+            renderPartitions(
+
+                cluster?.partitions ?? [],
+
+                lagData?.partitions ?? []
+
+            );
+
+            renderConsumerStatus(status);
+
+            const partitions =
+                lagData?.partitions ?? [];
+
+            const known = partitions.length > 0
+                && partitions.every(
+                    p => Number.isFinite(p.lag)
+                );
+
+            const totalLag = known
+
+                ? partitions.reduce(
+                    (sum, p) => sum + p.lag, 0
+                )
+
+                : null;
+
+            document.getElementById("totalLag")
+                .textContent = totalLag ?? "Unknown";
+
+            // Store recent lag values
+
+            lagHistory.push(totalLag);
+
+            if (lagHistory.length > 60) {
+
+                lagHistory.shift();
+            }
+
+            drawChart();
+
+            document.getElementById("connectionStatus")
+                .textContent = errors.length > 0
+
+                ? "Partial monitoring: " + errors.join(" | ")
+
+                : "Last Updated: "
+                  + new Date().toLocaleTimeString();
+
+        } catch (error) {
+
+            document.getElementById("connectionStatus")
+                .textContent =
+                "Monitoring Error: " + error.message;
+
+            renderConsumerStatus(null);
+
+            console.error(error);
+
+        } finally {
+
+            monitoringBusy = false;
+        }
+    }
+
+
+    // =====================================================
+    // RENDER BROKER STATUS
+    // =====================================================
+
+    function renderBrokers(activeBrokers) {
+
+        const container =
+            document.getElementById("brokers");
+
+        container.replaceChildren();
+
+        expectedBrokers.forEach(id => {
+
+            const online = activeBrokers === null
+
+                ? null
+
+                : activeBrokers.includes(id);
+
+            const card =
+                document.createElement("div");
+
+            card.className = "broker";
+
+            const heading =
+                document.createElement("h3");
+
+            heading.textContent = "Broker " + id;
+
+            const status =
+                document.createElement("p");
+
+            status.className = online === null
+
+                ? "warning"
+
+                : online ? "online" : "offline";
+
+            status.textContent = online === null
+
+                ? "Unknown"
+
+                : online ? "Online" : "Offline";
+
+            card.append(heading, status);
+
+            container.appendChild(card);
+        });
+    }
+
+
+    // =====================================================
+    // RENDER PARTITION INFORMATION
+    // =====================================================
+
+    function renderPartitions(partitions, lagPartitions) {
+
+        const table =
+            document.getElementById("partitionTable");
+
+        table.replaceChildren();
+
+        const metadata = new Map(
+            partitions.map(p => [p.partition, p])
+        );
+
+        const offsets = new Map(
+            lagPartitions.map(p => [p.partition, p])
+        );
+
+        const ids = [
+
+            ...new Set([
+                ...metadata.keys(),
+                ...offsets.keys()
+            ])
+
+        ].sort((a, b) => a - b);
+
+        if (ids.length === 0) {
+
+            const row = table.insertRow();
+
+            const cell = row.insertCell();
+
+            cell.colSpan = 7;
+
+            cell.textContent =
+                "Partition information unavailable";
+
+            return;
+        }
+
+        ids.forEach(id => {
+
+            const partition = metadata.get(id);
+
+            const offset = offsets.get(id);
+
+            const values = [
+
+                "P" + id,
+
+                partition?.leader ?? "--",
+
+                partition?.followers?.join(", ") ?? "--",
+
+                partition?.isr?.join(", ") ?? "--",
+
+                offset?.latestOffset ?? "--",
+
+                offset?.committedOffset ?? "--",
+
+                offset?.lag ?? "--"
+
+            ];
+
+            const row = table.insertRow();
+
+            values.forEach(value => {
+
+                const cell = row.insertCell();
+
+                cell.textContent = value;
+            });
+
+        });
+    }
+
+
+    // =====================================================
+    // CONSUMER STATUS
+    // =====================================================
+
+    function renderConsumerStatus(status) {
+
+        const running = status?.running === true;
+
+        const paused = status?.paused === true;
+
+        const requested =
+            status?.pauseRequested === true;
+
+        let label;
+
+        if (!status) {
+
+            label = "Unavailable";
+
+        } else if (!running) {
+
+            label = "STOPPED";
+
+        } else if (paused) {
+
+            label = requested
+                ? "PAUSED"
+                : "RESUMING...";
+
+        } else if (requested) {
+
+            label = "PAUSING...";
+
+        } else {
+
+            label = "RUNNING";
+        }
+
+        document.getElementById("consumerStatus")
+            .textContent = label;
+
+        document.getElementById("pauseButton")
+            .disabled = consumerActionBusy
+                || !running
+                || paused
+                || requested;
+
+        document.getElementById("resumeButton")
+            .disabled = consumerActionBusy
+                || !running
+                || !requested;
+    }
+
+
+    // =====================================================
+    // PAUSE AND RESUME CONSUMER
+    // =====================================================
+
+    async function controlConsumer(action) {
+
+        if (consumerActionBusy) return;
+
+        if (!["pause", "resume"].includes(action)) return;
+
+        consumerActionBusy = true;
+
+        renderConsumerStatus(lastConsumerStatus);
+
+        try {
+
+            await request(
+                "/consumer/" + action,
+                "POST"
+            );
+
+        } catch (error) {
+
+            alert(
+                "Consumer operation failed: "
+                + error.message
+            );
+
+        } finally {
+
+            consumerActionBusy = false;
+
+            await loadDashboard();
+        }
+    }
+
+
+    // =====================================================
+    // DRAW CONSUMER LAG GRAPH
+    // =====================================================
+
+    function drawChart() {
+
+        const canvas =
+            document.getElementById("lagChart");
+
+        const ctx = canvas.getContext("2d");
+
+        const width = canvas.width;
+
+        const height = canvas.height;
+
+        ctx.clearRect(0, 0, width, height);
+
+        const known = lagHistory.filter(
+            value => Number.isFinite(value)
+        );
+
+        const maximum = Math.max(10, ...known);
+
+        const minimum = Math.min(0, ...known);
+
+        const range = maximum - minimum;
+
+        ctx.font = "12px Arial";
+
+        // Draw horizontal grid lines
+
+        for (let i = 0; i <= 4; i++) {
+
+            const y = 12 + i * (height - 36) / 4;
+
+            ctx.strokeStyle = "#334155";
+
+            ctx.lineWidth = 1;
+
+            ctx.beginPath();
+
+            ctx.moveTo(65, y);
+
+            ctx.lineTo(width - 12, y);
+
+            ctx.stroke();
+
+            ctx.fillStyle = "#94a3b8";
+
+            ctx.fillText(
+
+                Math.round(maximum - i * range / 4),
+
+                5,
+
+                y + 4
+
+            );
+        }
+
+        ctx.strokeStyle = "#38bdf8";
+
+        ctx.lineWidth = 3;
+
+        ctx.beginPath();
+
+        let previousKnown = false;
+
+        lagHistory.forEach((lag, index) => {
+
+            if (!Number.isFinite(lag)) {
+
+                previousKnown = false;
+
+                return;
+            }
+
+            const x = 65 + index * (width - 77)
+                / Math.max(lagHistory.length - 1, 1);
+
+            const y = 12 + (maximum - lag)
+                / range * (height - 36);
+
+            if (!previousKnown) {
+
+                ctx.moveTo(x, y);
+
+            } else {
+
+                ctx.lineTo(x, y);
+            }
+
+            previousKnown = true;
+
+        });
+
+        ctx.stroke();
+
+        if (known.length === 0) {
+
+            ctx.fillStyle = "#94a3b8";
+
+            ctx.fillText(
+                "Waiting for committed offsets...",
+                80,
+                height / 2
+            );
+        }
+    }
+
+
+    // =====================================================
+    // LOAD SIMULATOR — STOP TEST
+    // =====================================================
+
+    function stopLoadTest() {
+
+        stopRequested = true;
+
+        document.getElementById("loadStatus")
+            .textContent = "Stopping...";
+    }
+
+
+    // =====================================================
+    // LOAD SIMULATOR — START TEST
+    // =====================================================
+
+    async function startLoadTest() {
+
+        if (loadRunning) return;
+
+        const totalEvents = Number(
+
+            document.getElementById("eventCount").value
+        );
+
+        const concurrency = Number(
+
+            document.getElementById("loadConcurrency").value
+        );
+
+        const streamId = document
+            .getElementById("loadStreamId")
+            .value.trim();
+
+        if (!streamId) {
+
+            alert("Enter Stream ID");
+
+            return;
+        }
+
+        loadRunning = true;
+
+        stopRequested = false;
+
+        let nextEvent = 0;
+
+        let success = 0;
+
+        let failed = 0;
+
+        let totalLatency = 0;
+
+        const distribution = {};
+
+        const startTime = performance.now();
+
+        document.getElementById("startLoadButton")
+            .disabled = true;
+
+        document.getElementById("stopLoadButton")
+            .disabled = false;
+
+        document.getElementById("loadStatus")
+            .textContent = "Load Test Running";
+
+        document.getElementById("loadError")
+            .textContent = "None";
+
+
+        // Update actual performance metrics
+
+        function updateMetrics() {
+
+            const elapsedSeconds =
+
+                (performance.now() - startTime) / 1000;
+
+            const completed = success + failed;
+
+            const throughput = success
+                / Math.max(elapsedSeconds, 0.001);
+
+            const averageLatency = success === 0
+
+                ? 0
+
+                : totalLatency / success;
+
+            document.getElementById("loadSuccess")
+                .textContent = success;
+
+            document.getElementById("loadFailed")
+                .textContent = failed;
+
+            document.getElementById("loadThroughput")
+                .textContent = throughput.toFixed(2);
+
+            document.getElementById("loadLatency")
+                .textContent =
+                averageLatency.toFixed(2) + " ms";
+
+            document.getElementById("loadProgress")
+                .value = (completed / totalEvents) * 100;
+
+            document.getElementById("loadPartitions")
+                .textContent = JSON.stringify(distribution);
+        }
+
+
+        // Simulate concurrent viewer activities
+
+        async function worker() {
+
+            while (!stopRequested && nextEvent < totalEvents) {
+
+                const eventNumber = nextEvent++;
+
+                const requestStart = performance.now();
+
+                const event = {
+
+                    userId:
+                        "LOAD-USER-" + (eventNumber % 1000),
+
+                    streamId: streamId,
+
+                    eventType: "LIKE",
+
+                    message: "Load test"
+
+                };
+
+                try {
+
+                    const response = await fetch(
+                        EVENT_API,
+                        {
+
+                            method: "POST",
+
+                            headers: {
+                                "Content-Type":
+                                    "application/json"
+                            },
+
+                            body: JSON.stringify(event),
+
+                            signal:
+                                AbortSignal.timeout(15000)
+
+                        }
+                    );
+
+                    if (!response.ok) {
+
+                        throw new Error(
+                            "HTTP " + response.status
+                        );
+                    }
+
+                    const result = await response.json();
+
+                    success++;
+
+                    totalLatency +=
+
+                        performance.now() - requestStart;
+
+                    // Track producer partition distribution
+
+                    if (Number.isInteger(result.partition)) {
+
+                        distribution[result.partition] =
+
+                            (distribution[result.partition] || 0)
+                            + 1;
+                    }
+
+                } catch (error) {
+
+                    failed++;
+
+                    document.getElementById("loadError")
+                        .textContent = error.message;
+
+                    // Stop after repeated request failures
+
+                    if (failed >= 20) {
+
+                        stopRequested = true;
+                    }
+                }
+            }
+        }
+
+        updateMetrics();
+
+        const timer = setInterval(
+            updateMetrics,
+            500
+        );
+
+        try {
+
+            // Execute bounded concurrent requests
+
+            await Promise.all(
+
+                Array.from(
+                    {length: concurrency},
+                    () => worker()
+                )
+
+            );
+
+        } finally {
+
+            clearInterval(timer);
+
+            updateMetrics();
+
+            loadRunning = false;
+
+            document.getElementById("loadStatus")
+                .textContent = stopRequested
+
+                ? "Load Test Stopped"
+
+                : "Load Test Completed";
+
+            document.getElementById("startLoadButton")
+                .disabled = false;
+
+            document.getElementById("stopLoadButton")
+                .disabled = true;
+        }
+    }
+
+
+    // =====================================================
+    // AUTOMATIC KAFKA MONITORING REFRESH
+    // =====================================================
+
+    async function pollDashboard() {
+
+        await loadDashboard();
+
+        setTimeout(
+            pollDashboard,
+            3000
+        );
+    }
+
+    // Start monitoring automatically when page opens
+
+    pollDashboard();
+
+</script>
+
+</body>
+
+</html>

@@ -1,4 +1,3 @@
-
 package org.example.analyticsservice.consumer;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -22,11 +21,14 @@ import org.springframework.stereotype.Component;
 public class StreamEventConsumer {
 
     private final ObjectMapper objectMapper;
-
     private final AnalyticsService analyticsService;
 
     // Automatically receives records from the Kafka topic
-    @KafkaListener(topics = "${app.kafka.topic}")
+    @KafkaListener(
+            id = "streamEventListener",
+            idIsGroup = false,
+            topics = "${app.kafka.topic}"
+    )
     public void consumeEvent(
             ConsumerRecord<String, String> record
     ) throws JsonProcessingException {
@@ -41,8 +43,8 @@ public class StreamEventConsumer {
         // Parse the incoming JSON message
         JsonNode json = objectMapper.readTree(record.value());
 
-        // Skip old console-based learning messages.
-        // Those messages used 'event' instead of 'eventType'.
+        // Skip old console-based learning messages
+        // Those messages used 'event' instead of 'eventType'
         if (!json.has("eventType") && json.has("event")) {
 
             log.warn(

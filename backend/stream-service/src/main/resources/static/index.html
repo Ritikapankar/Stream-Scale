@@ -1,0 +1,268 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>StreamScale</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            background: #0f172a;
+            color: #f8fafc;
+            font-family: Arial, sans-serif;
+        }
+
+        main {
+            max-width: 1050px;
+            margin: auto;
+            padding: 24px;
+        }
+
+        iframe {
+            width: 100%;
+            aspect-ratio: 16 / 9;
+            background: black;
+            border: none;
+            border-radius: 12px;
+        }
+
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+            gap: 12px;
+            margin: 20px 0;
+        }
+
+        .stats div {
+            background: #1e293b;
+            padding: 20px;
+            border-radius: 8px;
+        }
+
+        button, input {
+            padding: 12px;
+            margin: 5px;
+            border-radius: 6px;
+            border: 1px solid #475569;
+        }
+
+        button {
+            background: #2563eb;
+            color: white;
+            cursor: pointer;
+        }
+
+        button:disabled {
+            opacity: 0.5;
+        }
+
+        input {
+            background: #1e293b;
+            color: white;
+        }
+
+        #status {
+            color: #38bdf8;
+            overflow-wrap: anywhere;
+        }
+    </style>
+</head>
+
+<body>
+
+<main>
+
+    <h1>StreamScale</h1>
+
+    <h2>Live Stream — LIVE-01</h2>
+
+    <!-- MediaMTX built-in HLS video player -->
+    <iframe id="player"
+            title="Live video"
+            allow="autoplay; fullscreen"
+            allowfullscreen>
+    </iframe>
+
+    <!-- Analytics received from Kafka Consumer -->
+    <section class="stats">
+        <div>Viewers: <strong id="viewers">—</strong></div>
+        <div>Likes: <strong id="likes">—</strong></div>
+        <div>Comments: <strong id="comments">—</strong></div>
+        <div>Events: <strong id="events">—</strong></div>
+    </section>
+
+    <!-- Viewer interactions -->
+    <button id="join" onclick="sendEvent('JOIN')">
+        Join Stream
+    </button>
+
+    <button data-action disabled onclick="sendEvent('LIKE')">
+        Like
+    </button>
+
+    <button data-action disabled onclick="sendEvent('LEAVE')">
+        Leave
+    </button>
+
+    <div>
+        <input id="comment" placeholder="Write a comment">
+
+        <button data-action disabled onclick="sendComment()">
+            Send Comment
+        </button>
+    </div>
+
+    <h3>Kafka Event Status</h3>
+
+    <p id="status">Join the stream to begin.</p>
+
+</main>
+
+<script>
+
+    // Each browser tab gets a unique viewer ID
+    const userId = crypto.randomUUID();
+
+    const streamId = "LIVE-01";
+
+    let joined = false;
+    let busy = false;
+
+    function updateButtons() {
+
+        document.getElementById("join").disabled = busy || joined;
+
+        document.querySelectorAll("[data-action]")
+            .forEach(button => {
+                button.disabled = busy || !joined;
+            });
+    }
+
+    // Publishes viewer activity through Stream Service
+    async function sendEvent(eventType, message = null) {
+
+        if (busy) return;
+
+        busy = true;
+        updateButtons();
+
+        try {
+
+            const response = await fetch(
+                "/api/streams/events",
+                {
+                    method: "POST",
+
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+
+                    body: JSON.stringify({
+                        userId,
+                        streamId,
+                        eventType,
+                        message
+                    })
+                }
+            );
+
+            if (!response.ok) {
+                throw new Error("HTTP " + response.status);
+            }
+
+            const result = await response.json();
+
+            document.getElementById("status").textContent =
+                `${eventType} published | Partition: ${result.partition} | Offset: ${result.offset}`;
+
+            if (eventType === "JOIN") {
+
+                joined = true;
+
+                document.getElementById("player").src =
+                    "http://localhost:8888/live";
+            }
+
+            if (eventType === "LEAVE") {
+
+                joined = false;
+
+                document.getElementById("player").src =
+                    "about:blank";
+            }
+
+            if (eventType === "COMMENT") {
+                document.getElementById("comment").value = "";
+            }
+
+        } catch (error) {
+
+            document.getElementById("status").textContent =
+                "Publishing failed: " + error.message;
+
+        } finally {
+
+            busy = false;
+            updateButtons();
+        }
+    }
+
+    function sendComment() {
+
+        const message =
+            document.getElementById("comment").value.trim();
+
+        if (joined && message) {
+            sendEvent("COMMENT", message);
+        }
+    }
+
+    // Fetches real analytics from Analytics Service
+    async function loadStatistics() {
+
+        try {
+
+            const response = await fetch(
+                "http://localhost:8082/api/analytics/" + streamId
+            );
+
+            if (!response.ok) {
+                throw new Error("Analytics unavailable");
+            }
+
+            const data = await response.json();
+
+            document.getElementById("viewers").textContent =
+                data.activeViewers;
+
+            document.getElementById("likes").textContent =
+                data.totalLikes;
+
+            document.getElementById("comments").textContent =
+                data.totalComments;
+
+            document.getElementById("events").textContent =
+                data.totalEvents;
+
+        } catch (error) {
+
+            for (const id of ["viewers", "likes", "comments", "events"]) {
+                document.getElementById(id).textContent = "—";
+            }
+        }
+    }
+
+    // Refresh analytics every two seconds
+    loadStatistics();
+    setInterval(loadStatistics, 2000);
+
+</script>
+
+</body>
+</html>
