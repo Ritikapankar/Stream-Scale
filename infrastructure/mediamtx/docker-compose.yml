@@ -1,0 +1,32 @@
+
+services:
+
+  mediamtx:
+
+    # Official MediaMTX media streaming server image
+    image: bluenviron/mediamtx:1
+
+    # Docker container identification
+    container_name: streamscale-mediamtx
+
+    # Restart the container unless manually stopped
+    restart: unless-stopped
+
+    ports:
+
+      # RTMP port: OBS publishes live video to this port
+      - "127.0.0.1:1935:1935"
+
+      # HLS port: Browser receives live video from this port
+      - "127.0.0.1:8888:8888"
+
+    environment:
+
+      # Enable RTMP video publishing
+      MTX_RTMP: "yes"
+
+      # Enable HTTP Live Streaming
+      MTX_HLS: "yes"
+
+      # Enable informational server logs
+      MTX_LOGLEVEL: "info"
