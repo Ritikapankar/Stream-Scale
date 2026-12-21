@@ -1,0 +1,31 @@
+services:
+
+  redis:
+
+    image: redis:7.4-alpine
+
+    container_name: streamscale-redis
+
+    # Redis ko local machine se access karne ke liye
+    ports:
+      - "127.0.0.1:6379:6379"
+
+    # Enable append-only persistence
+    command: redis-server --appendonly yes
+
+    # Redis data container restart ke baad preserve karna
+    volumes:
+      - redis_data:/data
+
+    # Check whether Redis is healthy
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+    restart: unless-stopped
+
+volumes:
+
+  redis_data:
